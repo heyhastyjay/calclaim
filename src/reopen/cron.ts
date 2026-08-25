@@ -1,5 +1,4 @@
 import cron from "node-cron";
-import type { Bot } from "grammy";
 import {
   getOrCreateSession,
   listReopenNotifySessions,
@@ -12,6 +11,7 @@ import {
   programAvailability,
 } from "../library/requirements.js";
 import { buildQueue } from "../queue/ranker.js";
+import { sendSms } from "../sms/send.js";
 import {
   listAvailabilitySnaps,
   upsertAvailabilitySnap,
@@ -21,17 +21,12 @@ function wasHeld(status: string): boolean {
   return status === "paused" || status === "closed";
 }
 
-/**
- * Daily: detect waitlisted/paused/closed → open transitions, then text only
- * users who opted in, still have alerts on, still qualify on their saved
- * profile, and were watching that program.
- */
-export function startReopenNotifyCron(bot: Bot, tz: string): void {
+export function startReopenNotifyCron(tz: string, publicBaseUrl: string): void {
   cron.schedule(
     "0 8 * * *",
     async () => {
       try {
-        await runReopenNotifyPass(bot);
+        await runReopenNotifyPass(publicBaseUrl);
       } catch (err) {
         console.error("Reopen notify cron failed:", err);
       }
@@ -41,7 +36,7 @@ export function startReopenNotifyCron(bot: Bot, tz: string): void {
   console.log(`Reopen-notify cron scheduled daily 08:00 ${tz}`);
 }
 
-export async function runReopenNotifyPass(bot: Bot): Promise<{
+export async function runReopenNotifyPass(publicBaseUrl: string): Promise<{
   reopened: string[];
   messaged: number;
 }> {
@@ -54,8 +49,6 @@ export async function runReopenNotifyPass(bot: Bot): Promise<{
     const status = programAvailability(program).status;
     const prev = prior.get(program.id);
     upsertAvailabilitySnap(program.id, status);
-
-    // First snapshot day: seed only, do not fan out.
     if (prev == null) continue;
     if (wasHeld(prev) && isOpenNow(status) && !isHeldFromOffer(status)) {
       reopened.push(program.id);
@@ -64,8 +57,12 @@ export async function runReopenNotifyPass(bot: Bot): Promise<{
 
   if (!reopened.length) return { reopened, messaged: 0 };
 
+  const link = `${publicBaseUrl.replace(/\/$/, "")}/claim`;
   let messaged = 0;
   for (const session of listReopenNotifySessions()) {
+    if (!session.phoneE164 || !session.smsOptIn || session.remindersStopped) {
+      continue;
+    }
     const openEligible = new Set(
       buildQueue(session, {
         immigrationStatus: session.savedImmigrationStatus,
@@ -92,25 +89,21 @@ export async function runReopenNotifyPass(bot: Bot): Promise<{
       "",
       ...links,
       "",
-      "Your saved answers were used to check this. If anything changed, tap Restart to go through again – that rewrites your profile.",
+      `Open CalClaim: ${link}`,
       "",
-      "Say STOP to pause these alerts (and deadline reminders). Say erase to delete your data.",
+      "Reply STOP to pause these texts.",
     ].join("\n");
 
     try {
-      await bot.api.sendMessage(session.telegramUserId, text);
+      await sendSms(session.phoneE164, text);
       messaged += 1;
-
-      const live = getOrCreateSession(session.telegramUserId);
+      const live = getOrCreateSession(session.userId);
       live.reopenWatchProgramIds = live.reopenWatchProgramIds.filter(
         (id) => !hits.includes(id),
       );
       saveSession(live);
     } catch (err) {
-      console.error(
-        `Reopen notify failed for ${session.telegramUserId}:`,
-        err,
-      );
+      console.error(`Reopen notify failed for ${session.userId}:`, err);
     }
   }
 

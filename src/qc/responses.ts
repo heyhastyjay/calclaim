@@ -4,7 +4,7 @@ import type { SessionState } from "../library/types.js";
 
 export interface QcRecord {
   ts: string;
-  telegramUserId: number;
+  userId: string;
   step: string;
   question: string;
   rawText: string;
@@ -18,7 +18,7 @@ export function appendQcResponse(
   fs.mkdirSync(DATA_DIR, { recursive: true });
   const record: QcRecord = {
     ts: new Date().toISOString(),
-    telegramUserId: session.telegramUserId,
+    userId: session.userId,
     step: session.step,
     question: session.step,
     rawText,
@@ -35,13 +35,13 @@ export function appendQcResponse(
   fs.appendFileSync(RESPONSES_PATH, `${JSON.stringify(record)}\n`, "utf8");
 }
 
-export function eraseUserQc(telegramUserId: number): void {
+export function eraseUserQc(userId: string): void {
   if (!fs.existsSync(RESPONSES_PATH)) return;
   const lines = fs.readFileSync(RESPONSES_PATH, "utf8").split("\n").filter(Boolean);
   const kept = lines.filter((line) => {
     try {
       const row = JSON.parse(line) as QcRecord;
-      return row.telegramUserId !== telegramUserId;
+      return row.userId !== userId;
     } catch {
       return true;
     }

@@ -15,7 +15,7 @@ Reduce **last-mile friction** so eligible households actually **start and track*
 ## V2 markets (committed)
 
 1. **California** – statewide benefits + bill-assistance programs grounded in a frozen public library.  
-2. **Channel:** Telegram.  
+2. **Channel:** Mobile web chat at `/claim`.  
 3. **Language (ship):** English. Spanish and Puerto Rico locales are **expansion**, not v2 must-ship.
 
 Utility / PG&E programs are **in scope as library rows**, not as the product identity.
@@ -24,7 +24,7 @@ Utility / PG&E programs are **in scope as library rows**, not as the product ide
 
 ## Must ship (demo 80%)
 
-1. Telegram bot UX: opt-in, short turns, buttons, Help, STOP.  
+1. `/claim` chat UX: opt-in, short turns, chips, Help, Erase, optional SMS STOP.  
 2. Triage + offer queues per [`customer-experience.md`](customer-experience.md): gate → YES or NO arm → ranked cards → living next-steps updates.  
 3. **Multi-category library** – never ship a demo that only lists energy programs.  
 4. Rank by **document reuse** and **time-to-money** (library scores), not “energy first.”  
@@ -83,7 +83,7 @@ If the user types anything that is not a valid control or expected answer for th
 
 | Layer | Typical directory / calculator | CalClaim v2 |
 |---|---|---|
-| Channel | Web form / static list | **Telegram** thread |
+| Channel | Web form / static list | **`/claim` thread** |
 | Job | Eligibility browse | **Queue + living checklist + reminders** |
 | Handoff | Link out → maze | Stay in-thread; **file is the durable finish line** |
 | Scope | Single silo (e.g. only energy) | **Multi-category financial aid** |
@@ -122,10 +122,10 @@ The Application Guide PDF and offer cards must work for someone **distracted, ti
 
 - Deterministic ranker over frozen library (required).  
 - Claude optional for copy polish later – not required for eligibility truth.  
-- Simple stack: Node/TS + grammy + SQLite + PDF + Railway.  
+- Simple stack: Node/TS + `/claim` web chat + SQLite + PDF + SMS.  
 
 ---
 
 ## Definition of demo success
 
-A reviewer runs the Telegram path in &lt;10 minutes and ends with a **Application Guide PDF + reminders armed** across **more than one program category** – not a list of utility homepage URLs.
+A reviewer runs the `/claim` path in &lt;10 minutes and ends with a **Application Guide PDF + reminders armed** across **more than one program category** – not a list of utility homepage URLs.

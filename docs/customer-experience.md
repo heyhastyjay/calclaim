@@ -1,7 +1,7 @@
 # Customer experience – v2 benefits queue (complete tree)
 
 **Status:** Settled **v2** build contract (2026-07-31)  
-**Product version:** CalClaim v2 – California financial aid / benefits navigator (Telegram)  
+**Product version:** CalClaim v2 – California financial aid / benefits navigator (web chat)  
 **Applies before code:** Implement this tree. Do not invent a PG&E-only funnel.  
 **Companion law:** [`finish-line-ux.md`](finish-line-ux.md) for living Application Guide + reminders.  
 **Supersedes:** Retired v1 energy-only triage (language → PG&E zip → CARE-first field coach).
@@ -10,7 +10,7 @@
 
 ## Job
 
-Household opens CalClaim on Telegram → short gate → ranked **financial-aid offers across categories** → each action updates a **living Application Guide** (one PDF) → end-of-queue re-sends that same file → reminders until they act or STOP.
+Household opens CalClaim at `/claim` → short gate → ranked **financial-aid offers across categories** → each action updates a **living Application Guide** (one PDF) → end-of-queue asks about SMS → reminders until they act or STOP.
 
 Energy / utility programs (CARE, FERA, ESA, LIHEAP, AMP, …) are **offers in the queue**, not the product center.
 
@@ -119,10 +119,8 @@ and more – and gives you a personalized Application Guide for California and
 federal programs to make it easier to apply.
 (CalClaim is a link to the public site / PUBLIC_BASE_URL when https-safe.)
 
-At any time, text about an issue, correction or suggest an improvement.
-
 Estimates only. Not affiliated with any agency.
-Type 'help' for more options.
+Type 'help' in the message bar for more options.
 
 [ Start ]
 [ Share CalClaim with friends ]
@@ -196,7 +194,7 @@ Asked after CA home when CARE / FERA / ESA / LIHEAP / AMP / Medical Baseline / S
 ```text
 Which bills do you have in your name?
 
-Tap all that apply (or None), then Done.
+Select all that apply (or None), then Done.
 
 [ PG&E bill ]
 [ SDG&E bill ]
@@ -389,7 +387,6 @@ You may qualify for {Program name}.
 {Program name} – {one-line plain benefit}
 
 Est. up to ~${max from maxBenefitUsd for this household} (~$/person when size>1).
-Est. ~{formFillMinutes, discounted if docs already in hand} min to fill out form.
 Deadline: {label (YYYY-MM-DD) or label-only / “check site”}.
 
 [ Add to My Application Guide ]
@@ -408,7 +405,7 @@ Deadline: {label (YYYY-MM-DD) or label-only / “check site”}.
 
 **No “Open apply page now” on the card** – outbound links during the queue caused drop-off.
 
-**Documents needed live in the Application Guide PDF**, not on the offer card.
+**Documents needed and form-fill time estimates live in the Application Guide PDF**, not on the offer card.
 
 **CARE Skip sub-branch** (when user Skips CARE – CARE is still just one program):
 

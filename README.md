@@ -1,42 +1,36 @@
 # CalClaim (v2)
 
-**California financial aid / benefits navigator** on Telegram.  
+**California financial aid / benefits navigator** as a mobile web chat at `/claim`.  
 Food, health, cash, telecom, energy bill help, and more – **not** a PG&E-only app. Utility programs are one cluster in the library.
 
-**Status:** Runnable demo (long polling locally; webhook-ready for Railway)
+**Status:** Runnable web demo (Impact site + `/claim` chat + `/dev` tree)
 
 ## One-line job
 
-User opens CalClaim → short gate → ranked multi-category offers → living Application Guide PDF + reminders → apply on official sites.
+User opens CalClaim → short gate → ranked multi-category offers → living Application Guide PDF + optional SMS → apply on official sites.
 
 ## Quick start
 
-1. Create a bot with [@BotFather](https://t.me/BotFather) → `/newbot` → copy the token.  
-2. Install and configure:
+1. Install and configure:
 
 ```bash
 cd ~/jayprograms/calclaim
 npm install
 cp .env.example .env
-# put TELEGRAM_BOT_TOKEN=... in .env
 ```
 
-3. Run:
-
-```bash
-npm run dev
-```
-
-For local `/dev` only (no Telegram polling), use the durable web daemon so the port survives agent shell cleanup:
+2. Run the durable web daemon so `/claim` and `/dev` survive agent shell cleanup:
 
 ```bash
 ./scripts/dev-web.sh ensure
-# → http://localhost:3000/dev#tree
+# → http://localhost:3000/claim
 ```
 
-4. Open Telegram, tap your bot, send `/start`.  
-5. Open the funder dashboard: [http://localhost:3000/impact](http://localhost:3000/impact)  
-6. Open the developer review dashboard: [http://localhost:3000/dev](http://localhost:3000/dev)
+Or `npm run dev` for web + reminder/reopen crons.
+
+3. Open the chat: [http://localhost:3000/claim](http://localhost:3000/claim)  
+4. Open the funder dashboard: [http://localhost:3000/impact](http://localhost:3000/impact)  
+5. Open the developer review dashboard: [http://localhost:3000/dev](http://localhost:3000/dev)
 
 Optional demo numbers:
 
@@ -48,13 +42,10 @@ npm run seed-impact
 
 | Variable | Purpose |
 |---|---|
-| `TELEGRAM_BOT_TOKEN` | Required |
-| `TELEGRAM_BOT_USERNAME` | Optional; auto from Telegram at boot |
 | `PUBLIC_BASE_URL` | Origin for QR landings + apply redirects (default `http://localhost:3000`) |
+| `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN` / `TWILIO_FROM_NUMBER` | Optional SMS. If unset, texts go to `data/sms-outbox/` |
 | `IMPACT_STATS_MODE` | `live` (default) or `demo` – what `/impact` and partner pages display |
-| `OPERATOR_TELEGRAM_USER_IDS` | Optional – your Telegram id(s), excluded from live stats rollups |
-| `BOT_MODE` | `long_polling` (default) or `webhook` |
-| `WEBHOOK_URL` / `WEBHOOK_SECRET` / `PORT` | Webhook deploy |
+| `PORT` | Web listen port |
 | `DATABASE_PATH` | SQLite file (default `./data/calclaim.sqlite`) |
 | `SMTP_HOST` / `SMTP_FROM` (+ optional `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`) | Optional – partner signup welcome emails; otherwise kits go to `data/mail-outbox/` |
 | `TZ` | `America/Los_Angeles` |
@@ -65,17 +56,17 @@ npm run seed-impact
 
 ## Funder impact site
 
-Public page at `/impact` shows people reached (QR + links), program apply-page opens, follow-throughs, estimated aid unlocked, a coarse map, and charts. By default it serves **live** collected Telegram/QR events (operator ids excluded); set `IMPACT_STATS_MODE=demo` for staged at-scale numbers. Details: [`docs/funder-dashboard.md`](docs/funder-dashboard.md).
+Public page at `/impact` shows people reached (QR + links), program apply-page opens, follow-throughs, estimated aid unlocked, a coarse map, and charts. By default it serves **live** collected QR/web events; set `IMPACT_STATS_MODE=demo` for staged at-scale numbers. Details: [`docs/funder-dashboard.md`](docs/funder-dashboard.md).
 
 Partner signup at `/partners/signup` creates a unique partner ID, status page, QR, and printable booth banner; a welcome email delivers the kit (or `data/mail-outbox/` when SMTP is unset). Owners sign in from the `/impact` leaderboard to manage event QR codes and their account.
 
-Print QR codes to `/go/<campaignId>` (see `library/campaigns.json`). Apply buttons in Telegram go through `/r/<programId>` so clicks are countable.
+Print QR codes to `/go/<campaignId>` (see `library/campaigns.json`). Apply buttons go through `/r/<programId>` so clicks are countable. `/go/…` redirects to `/claim`.
 
 ## Developer review dashboard
 
 Page at `/dev` (password + CAPTCHA; **humans only**) runs an advisory agent over each program’s apply URL and source citations: link health, deadlines, eligibility language, apply-process changes, funding/closed signals, max amounts, and CARE/FERA income bands. Optional LLM analysis if an API key is set. Findings never edit the frozen library – developers update `library/programs.json` by hand. Set `DEVELOPER_PASSWORD` in `.env`. Details: [`docs/developer-library-watch.md`](docs/developer-library-watch.md).
 
-## What the bot does
+## What the chat does
 
 1. **Opt-in** – multi-category disclaimer  
 2. **Gate** – already on Medi-Cal / CalFresh / SSI / CalWORKs / WIC?  
@@ -132,7 +123,7 @@ Not affiliated with PG&E, DHCS, CDSS, USDA, FCC, IRS, or Anthropic. Estimates on
 ## Deploy (Vultr)
 
 ```bash
-# .env needs TELEGRAM_BOT_TOKEN and CLOUDFLARE_API_TOKEN (Zone DNS Edit on jayhasty.com)
+# .env needs CLOUDFLARE_API_TOKEN (Zone DNS Edit on jayhasty.com)
 CLOUD_HOST=root@144.202.105.150 ./scripts/sync-to-cloud.sh
 ```
 
@@ -140,6 +131,6 @@ That syncs the app, rebuilds the container, **upserts** the Cloudflare `A` recor
 
 ## Deploy (Railway sketch)
 
-1. Set `BOT_MODE=webhook`, `WEBHOOK_URL`, `TELEGRAM_BOT_TOKEN`, `PUBLIC_BASE_URL`, volume for `/data`.  
+1. Set `PUBLIC_BASE_URL`, optional Twilio keys, volume for `/data`.  
 2. Start command: `npm start`  
 3. Health: `GET /health` · Impact: `GET /impact`

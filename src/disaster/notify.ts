@@ -1,4 +1,3 @@
-import type { Bot } from "grammy";
 import type { DisasterScanSource, DisasterWindow } from "./db.js";
 import { formatApplyPeriods, formatCounties, formatIncidentRange } from "./format.js";
 import type { Confidence, ValidationResult } from "./validate.js";
@@ -38,7 +37,7 @@ export function formatAutoPublishAlert(
   publicBaseUrl: string,
 ): string {
   return [
-    "Disaster CalFresh is now LIVE in the bot – published automatically.",
+    "Disaster CalFresh is now LIVE in CalClaim – published automatically.",
     "",
     ...windowFacts(window),
     "",
@@ -102,18 +101,6 @@ export function formatStalenessAlert(
   return [`Disaster scan warning: ${who} ${age}.`, "", stakes].join("\n");
 }
 
-export async function sendDeveloperAlert(
-  bot: Bot,
-  text: string,
-): Promise<void> {
-  const chatId = developerChatId();
-  if (chatId == null) {
-    console.warn(`[disaster] alert (no DEVELOPER_TELEGRAM_CHAT_ID set):\n${text}`);
-    return;
-  }
-  try {
-    await bot.api.sendMessage(chatId, text, { link_preview_options: { is_disabled: true } });
-  } catch (err) {
-    console.error("[disaster] developer alert failed:", err);
-  }
+export async function sendDeveloperAlert(text: string): Promise<void> {
+  console.warn(`[disaster] alert:\n${text}`);
 }

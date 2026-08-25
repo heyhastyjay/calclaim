@@ -11,7 +11,6 @@ import {
   getImmigrationAnswer,
   setImmigrationAnswer,
 } from "../queue/immigrationMemory.js";
-import type { InlineKeyboard } from "grammy";
 
 export interface UndoFrame {
   /** Session JSON without undoStack (avoids nested copies). */
@@ -30,7 +29,7 @@ export function pushUndoFrame(session: SessionState): void {
   const { undoStack, ...rest } = session;
   const frame: UndoFrame = {
     stateJson: JSON.stringify(rest),
-    immigration: getImmigrationAnswer(session.telegramUserId) ?? null,
+    immigration: getImmigrationAnswer(session.userId) ?? null,
   };
   const next = [...(undoStack ?? []), frame];
   session.undoStack = next.length > MAX_UNDO ? next.slice(-MAX_UNDO) : next;
@@ -43,9 +42,9 @@ export function popUndoFrame(session: SessionState): boolean {
   const frame = stack[stack.length - 1]!;
   const remaining = stack.slice(0, -1);
   const restored = JSON.parse(frame.stateJson) as Omit<SessionState, "undoStack">;
-  const uid = session.telegramUserId;
+  const uid = session.userId;
   Object.assign(session, restored);
-  session.telegramUserId = uid;
+  session.userId = uid;
   session.undoStack = remaining;
 
   clearImmigrationAnswer(uid);
@@ -57,15 +56,4 @@ export function popUndoFrame(session: SessionState): boolean {
 
 export function clearUndoStack(session: SessionState): void {
   session.undoStack = [];
-}
-
-/** Append a Back row when the user has something to undo. */
-export function withNavBack(
-  kb: InlineKeyboard,
-  session: SessionState,
-): InlineKeyboard {
-  if (canNavBack(session)) {
-    kb.row().text("Back", "nav:back");
-  }
-  return kb;
 }

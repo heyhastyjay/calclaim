@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>CalClaim</title>
+  <link rel="stylesheet" href="/claim/styles.css?v=start-under" />
+</head>
+<body data-page="claim">
+  <header class="claim-header">
+    <a class="brand" href="/impact" aria-label="CalClaim home">CalClaim</a>
+    <div class="header-actions">
+      <button type="button" id="btn-help" data-i18n="claim.help">Help</button>
+      <button type="button" id="btn-erase" data-i18n="claim.erase">Erase</button>
+    </div>
+  </header>
+  <main id="thread" class="thread" aria-live="polite"></main>
+  <section class="dock" id="dock" hidden>
+    <form id="composer" class="composer" hidden>
+      <input id="composer-input" type="text" autocomplete="off" enterkeyhint="send" />
+      <button type="submit" id="composer-send" data-i18n="claim.send">Send</button>
+    </form>
+  </section>
+  <script src="/i18n/messages.js"></script>
+  <script src="/i18n/lang.js"></script>
+  <script src="/claim/app.js?v=start-under"></script>
+</body>
+</html>

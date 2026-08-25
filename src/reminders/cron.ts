@@ -1,5 +1,4 @@
 import cron from "node-cron";
-import type { Bot } from "grammy";
 import {
   getOrCreateSession,
   listIncompleteInactiveSessions,
@@ -7,8 +6,9 @@ import {
   saveSession,
 } from "../db/session.js";
 import { closestDeadline, openTodos } from "../nextsteps/model.js";
-import type { NextStepsItem } from "../library/types.js";
-import { inactivityNudgeKeyboard } from "../bot/keyboards.js";
+import type { NextStepsItem, SessionState } from "../library/types.js";
+import { formatDisplayDate } from "../lib/dates.js";
+import { sendSms } from "../sms/send.js";
 
 function todayYmd(tz: string): string {
   return new Intl.DateTimeFormat("en-CA", {
@@ -30,54 +30,57 @@ function formatItem(item: NextStepsItem): string {
   return `${item.programName}: ${item.action}\n${item.link}`;
 }
 
-async function send(bot: Bot, userId: number, text: string): Promise<void> {
+function canText(session: SessionState): boolean {
+  return Boolean(session.phoneE164 && session.smsOptIn && !session.remindersStopped);
+}
+
+function smsEligible(session: SessionState): boolean {
+  return canText(session) && session.remindersEnabled;
+}
+
+async function textUser(session: SessionState, body: string): Promise<void> {
+  if (!canText(session) || !session.phoneE164) return;
   try {
-    await bot.api.sendMessage(userId, text);
+    await sendSms(session.phoneE164, body);
   } catch (err) {
-    console.error(`Reminder failed for ${userId}:`, err);
+    console.error(`Reminder SMS failed for ${session.userId}:`, err);
   }
 }
 
 const INACTIVITY_NUDGE_TEXT =
-  "Hundreds of thousands of eligible people never follow through to get paid out the benefits they qualify for. Just wanted to remind you that we are here to help.";
+  "Hundreds of thousands of eligible people never follow through to get paid out the benefits they qualify for. Open CalClaim to pick up where you left off.";
 
-/** Ping users who stalled before the Application Guide after 2 weeks idle. */
-export async function runInactivityNudgePass(bot: Bot): Promise<number> {
-  const sessions = listIncompleteInactiveSessions();
+export async function runInactivityNudgePass(
+  publicBaseUrl: string,
+): Promise<number> {
+  const sessions = listIncompleteInactiveSessions().filter(canText);
   let messaged = 0;
+  const link = `${publicBaseUrl.replace(/\/$/, "")}/claim`;
 
   for (const session of sessions) {
-    try {
-      await bot.api.sendMessage(session.telegramUserId, INACTIVITY_NUDGE_TEXT, {
-        reply_markup: inactivityNudgeKeyboard(),
-      });
-      // Bump updatedAt so we do not re-ping until another 2 weeks of silence.
-      const live = getOrCreateSession(session.telegramUserId);
-      saveSession(live);
-      messaged += 1;
-    } catch (err) {
-      console.error(
-        `Inactivity nudge failed for ${session.telegramUserId}:`,
-        err,
-      );
-    }
+    await textUser(
+      session,
+      `${INACTIVITY_NUDGE_TEXT}\n${link}\n\nReply STOP to pause texts.`,
+    );
+    const live = getOrCreateSession(session.userId);
+    saveSession(live);
+    messaged += 1;
   }
 
   return messaged;
 }
 
-export function startReminderCron(bot: Bot, tz: string): void {
-  // Every day at 12:00 America/Los_Angeles – handles Tue closest + T-3 + T-1
-  // plus 2-week inactivity nudges for incomplete journeys.
+export function startReminderCron(tz: string, publicBaseUrl: string): void {
   cron.schedule(
     "0 12 * * *",
     async () => {
-      const sessions = listReminderSessions();
+      const sessions = listReminderSessions().filter(smsEligible);
       const today = todayYmd(tz);
       const weekday = new Intl.DateTimeFormat("en-US", {
         timeZone: tz,
         weekday: "short",
       }).format(new Date());
+      const link = `${publicBaseUrl.replace(/\/$/, "")}/claim`;
 
       for (const session of sessions) {
         const open = openTodos(session);
@@ -86,36 +89,31 @@ export function startReminderCron(bot: Bot, tz: string): void {
 
         for (const item of dated) {
           const d = daysUntil(item.deadlineDate!, tz);
-          if (d === 3) {
-            messages.push(`Due in 3 days: ${formatItem(item)}`);
-          } else if (d === 1) {
-            messages.push(`Due tomorrow: ${formatItem(item)}`);
-          }
+          if (d === 3) messages.push(`Due in 3 days: ${formatItem(item)}`);
+          else if (d === 1) messages.push(`Due tomorrow: ${formatItem(item)}`);
         }
 
         if (weekday === "Tue") {
           const closest = closestDeadline(session);
           if (closest?.deadlineDate) {
             const d = daysUntil(closest.deadlineDate, tz);
-            // Avoid duplicate if already T-3 or T-1 today
             if (d !== 3 && d !== 1) {
               messages.push(
-                `Tuesday check-in – closest deadline:\n${formatItem(closest)}\nDeadline: ${closest.deadlineLabel} (${closest.deadlineDate})`,
+                `Tuesday check-in – closest deadline:\n${formatItem(closest)}\nDeadline: ${closest.deadlineLabel} (${formatDisplayDate(closest.deadlineDate)})`,
               );
             }
           }
         }
 
         if (messages.length) {
-          await send(
-            bot,
-            session.telegramUserId,
-            `${messages.join("\n\n")}\n\nSay 'guide' anytime for your Application Guide. Say STOP to pause reminders, or erase to delete your data.`,
+          await textUser(
+            session,
+            `${messages.join("\n\n")}\n\nOpen your guide: ${link}\nReply STOP to pause texts.`,
           );
         }
       }
 
-      const nudged = await runInactivityNudgePass(bot);
+      const nudged = await runInactivityNudgePass(publicBaseUrl);
       console.log(
         `Reminders scanned ${sessions.length} sessions on ${today} (${weekday}); inactivity nudges sent ${nudged}`,
       );

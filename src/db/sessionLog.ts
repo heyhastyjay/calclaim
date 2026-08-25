@@ -6,8 +6,8 @@ import { buildProgramStatusRows } from "../queue/statusLog.js";
 
 const SESSION_LOG_DIR = path.join(DATA_DIR, "session-logs");
 
-function logPath(telegramUserId: number): string {
-  return path.join(SESSION_LOG_DIR, `${telegramUserId}.json`);
+function logPath(userId: string): string {
+  return path.join(SESSION_LOG_DIR, `${userId}.json`);
 }
 
 /**
@@ -20,7 +20,7 @@ export function writeSessionProgramLog(session: SessionState): void {
   try {
     fs.mkdirSync(SESSION_LOG_DIR, { recursive: true });
     const payload = {
-      telegramUserId: session.telegramUserId,
+      userId: session.userId,
       updatedAt: session.updatedAt,
       step: session.step,
       branch: session.branch,
@@ -46,7 +46,7 @@ export function writeSessionProgramLog(session: SessionState): void {
       campaignId: session.campaignId,
       programs: buildProgramStatusRows(session),
     };
-    fs.writeFileSync(logPath(session.telegramUserId), JSON.stringify(payload, null, 2));
+    fs.writeFileSync(logPath(session.userId), JSON.stringify(payload, null, 2));
   } catch (err) {
     // Logging must never break the bot flow.
     console.error("writeSessionProgramLog failed:", err);
@@ -54,9 +54,9 @@ export function writeSessionProgramLog(session: SessionState): void {
 }
 
 /** Erase/STOP+erase and /start-reset both wipe this user's data. */
-export function eraseSessionProgramLog(telegramUserId: number): void {
+export function eraseSessionProgramLog(userId: string): void {
   try {
-    fs.rmSync(logPath(telegramUserId), { force: true });
+    fs.rmSync(logPath(userId), { force: true });
   } catch (err) {
     console.error("eraseSessionProgramLog failed:", err);
   }

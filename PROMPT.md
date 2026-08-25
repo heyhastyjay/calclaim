@@ -16,18 +16,18 @@ Also read before building:
 
 ## Project
 
-Build **CalClaim v2**: a **Telegram** chatbot that helps California people find **financial aid and benefit programs** across categories (health, food, cash assistance, telecom, energy bill help, tax credits, and more), maintain a **living next-steps file** with deadlines, and get nudged until they act – not just browse links.
+Build **CalClaim v2**: a **mobile web chat** at `/claim` that helps California people find **financial aid and benefit programs** across categories (health, food, cash assistance, telecom, energy bill help, tax credits, and more), maintain a **living next-steps file** with deadlines, and get nudged until they act – not just browse links.
 
 This is a **portfolio demo**, not a production government product. Goal: show forward-deployed, last-mile AI for underserved users – constrained grounded knowledge + messaging channel + completion (files + reminders). Strong enough for Beneficial Deployments / nonprofit AI / economic mobility conversations.
 
-**One-line job:** User texts CalClaim → ranked aid offers → living checklist PDF → reminders → ready to apply on official sites.
+**One-line job:** User opens CalClaim → ranked aid offers → living checklist PDF → optional SMS → ready to apply on official sites.
 
 ---
 
 ## V2 scope (hard)
 
 1. **Geography:** California (statewide benefits library).  
-2. **Channel:** Telegram bot (`grammy`), hosted (e.g. Railway).  
+2. **Channel:** Mobile web chat at `/claim`; optional SMS after the Application Guide.  
 3. **Language (ship):** English. Spanish = expansion, not required for first demo.  
 4. **Programs:** Multi-category financial aid. **Energy / PG&E programs (CARE, FERA, ESA, LIHEAP, AMP, …) are normal rows in the library** – never the sole product story and never auto-ranked above other aid solely because they are “energy.”  
 5. **Puerto Rico energy locale / PR Spanish mode:** **Out of v2 ship.** Track on expansion watchlist.
@@ -48,7 +48,7 @@ Differentiator = **channel + living completion artifact**, not “another benefi
 
 A reviewer runs this end-to-end in under 10 minutes:
 
-1. Live Telegram bot (opt-in, Help, STOP).  
+1. Live `/claim` web chat (opt-in, Help, Erase, STOP via SMS).  
 2. Gate: family already on Medi-Cal / CalFresh / SSI / CalWORKs / CAPI / GA/GR / CMSP / WIC? → YES or NO arm.  
 3. YES arm: doc-reuse-ranked offer queue (CARE, LifeLine, CalFresh, ESA, … as library defines).  
 4. NO arm: income × household band → FERA-only / CARE-band queue / tax-only as library defines.  
@@ -66,7 +66,7 @@ A reviewer runs this end-to-end in under 10 minutes:
 ## Initial product requirements
 
 ### Channel & UX
-- Telegram: inline / reply keyboards; short messages.  
+- `/claim`: chip buttons and a short composer; one question at a time.  
 - Multi-turn session memory.  
 - Every actionable turn ends with a clear next control.  
 - Tone: dignified, plain language; not salesy; no shame about income or bills.  
@@ -102,7 +102,7 @@ Cite library docs internally; document sources in README. Never invent $ or dead
 - Opt-in first message; STOP/erase clears session + reminders + QC rows.
 
 ### Tech preferences
-- Node.js + TypeScript + `grammy`.  
+- Node.js + TypeScript + static `/claim` chat + SQLite.  
 - SQLite (or Redis) for sessions/todos; `data/responses.jsonl` for QC.  
 - PDF generator → `sendDocument`.  
 - Railway webhook + cron.  
@@ -122,7 +122,7 @@ Cite library docs internally; document sources in README. Never invent $ or dead
 
 ## Deliverables checklist
 
-- [ ] Working Telegram bot  
+- [ ] Working `/claim` chat  
 - [ ] Frozen multi-category library with sources  
 - [ ] Application Guide PDF after actions (one file)  
 - [ ] Reminders (Tue + T-3/T-1 PT)  
@@ -135,7 +135,7 @@ Cite library docs internally; document sources in README. Never invent $ or dead
 
 ## Voice examples
 
-**Opt-in:** “CalClaim finds help with food, health coverage, phone discounts, energy bills, and more – and gives you a personalized Application Guide for California and federal programs to make it easier to apply. At any time, text about an issue, correction or suggest an improvement. Estimates only. Not affiliated with any agency. Type 'help' for more options. [ Start ]”
+**Opt-in:** “CalClaim finds help with food, health coverage, phone discounts, energy bills, and more – and gives you a personalized Application Guide for California and federal programs to make it easier to apply. Estimates only. Not affiliated with any agency. Type 'help' in the message bar for more options. [ Start ]”
 
 **Gate:** “Is anyone in your household already on any of these?” Buttons: Medi-Cal, CalFresh, Supplemental Security Income (SSI), CalWORKs, Cash Assistance Program for Immigrants (CAPI), General Assistance / General Relief (GA/GR), County Medical Services Program (CMSP), Women, Infants, and Children (WIC). (multiselect + Done / None)
 
@@ -149,4 +149,4 @@ Cite library docs internally; document sources in README. Never invent $ or dead
 
 ## Instruction to the implementing agent
 
-Implement a thin vertical slice that is **demo-reliable** over feature-complete. Optimize for: underserved household → Telegram → multi-program aid queue → living checklist → reminders. Prefer boring, correct program guidance over clever agents. When tradeoffs appear: fewer programs, better completion, clearer files. Treat `docs/customer-experience.md` + the Telegram benefits plan as law. **Do not center the product on PG&E or energy.** Do not expand beyond CA English without an updated expansion assessment.
+Implement a thin vertical slice that is **demo-reliable** over feature-complete. Optimize for: underserved household → `/claim` → multi-program aid queue → living checklist → reminders. Prefer boring, correct program guidance over clever agents. When tradeoffs appear: fewer programs, better completion, clearer files. Treat `docs/customer-experience.md` + the Telegram benefits plan as law. **Do not center the product on PG&E or energy.** Do not expand beyond CA English without an updated expansion assessment.

@@ -1,7 +1,6 @@
 import {
   formatMaxBenefitEstimate,
 } from "../library/benefitEstimate.js";
-import { formatFormFillEstimate } from "../library/formFill.js";
 import { ownerSignOffIfRentingLine } from "../library/requirements.js";
 import type { Program, SessionState } from "../library/types.js";
 import { getImmigrationAnswer } from "../queue/immigrationMemory.js";
@@ -12,6 +11,7 @@ import {
   formatWindowTiming,
 } from "../disaster/format.js";
 import { isOpenToday, windowForProgram } from "../disaster/liveWindow.js";
+import { formatDisplayDate } from "../lib/dates.js";
 
 /**
  * Offer cards stay in-chat: no official apply URLs (Telegram would make them
@@ -55,7 +55,7 @@ export function formatOfferCardBody(
   const supplement = isDisasterSupplement(program, session);
   const ownerLine = ownerSignOffIfRentingLine(program.id);
   const declinedStatus =
-    getImmigrationAnswer(session.telegramUserId) === "declined";
+    getImmigrationAnswer(session.userId) === "declined";
   const leadIn =
     window && !openToday
       ? `${program.name} is coming to your area.`
@@ -73,7 +73,6 @@ export function formatOfferCardBody(
     supplement
       ? "Est. a one-time top-up to the maximum food benefit for your household size"
       : formatMaxBenefitEstimate(program, session.householdSize),
-    formatFormFillEstimate(program, session.docsInHand),
   ];
 
   if (window) {
@@ -86,7 +85,7 @@ export function formatOfferCardBody(
     if (deadline?.label) {
       lines.push(
         deadline.date
-          ? `Deadline: ${deadline.label} (${deadline.date})`
+          ? `Deadline: ${deadline.label} (${formatDisplayDate(deadline.date)})`
           : `Deadline: ${deadline.label}`,
       );
     }

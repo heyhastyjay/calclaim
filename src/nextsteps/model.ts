@@ -17,6 +17,7 @@ import type {
 import { resolveProgramPresentation } from "../library/utilityTerritory.js";
 import { formatApplyPeriods } from "../disaster/format.js";
 import { lastApplyDay, windowForProgram } from "../disaster/liveWindow.js";
+import { formatDisplayDate } from "../lib/dates.js";
 
 function deadlineFields(programId: string): {
   deadlineLabel: string;
@@ -266,14 +267,16 @@ export function formatReportSummary(session: SessionState): string {
       ];
       const heading =
         deadlineDates.length === 1
-          ? `For your tax preparer – file by ${deadlineDates[0]}:`
+          ? `For your tax preparer – file by ${formatDisplayDate(deadlineDates[0]!)}:`
           : "For your tax preparer:";
       lines.push("", heading);
       for (const item of taxSeason) {
         if (deadlineDates.length === 1) {
           lines.push(`• ${item.programName}`);
         } else if (item.deadlineDate) {
-          lines.push(`• ${item.programName} – file by ${item.deadlineDate}`);
+          lines.push(
+            `• ${item.programName} – file by ${formatDisplayDate(item.deadlineDate)}`,
+          );
         } else if (item.deadlineLabel) {
           lines.push(`• ${item.programName} – ${item.deadlineLabel}`);
         } else {

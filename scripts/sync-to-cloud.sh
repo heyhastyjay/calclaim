@@ -60,9 +60,6 @@ text = p.read_text()
 lines = text.splitlines()
 want = {
     'PUBLIC_BASE_URL': 'https://calclaim.jayhasty.com',
-    # long_polling until Cloudflare A record exists; then switch to webhook
-    'BOT_MODE': 'long_polling',
-    'WEBHOOK_URL': 'https://calclaim.jayhasty.com/telegram/webhook',
     'PORT': '3000',
     'DATABASE_PATH': './data/calclaim.sqlite',
     'TZ': 'America/Los_Angeles',

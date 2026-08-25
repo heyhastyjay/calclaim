@@ -145,7 +145,7 @@ async function verifyTreeReplay() {
 
 function verifyBotUndoStack() {
   loadPrograms();
-  const session = emptySession(42);
+  const session = emptySession("nav-back-test");
   session.step = "offer";
   session.branch = "no";
   session.queue = ["lifeline", "care"];

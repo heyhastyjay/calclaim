@@ -313,7 +313,7 @@ function explainEligibility(
   ) {
     const status =
       session.savedImmigrationStatus ??
-      getImmigrationAnswer(session.telegramUserId);
+      getImmigrationAnswer(session.userId);
     if (status === null) {
       return {
         eligible: false,

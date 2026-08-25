@@ -1,7 +1,7 @@
 /**
  * Immigration-status answers stay in process memory only – never written to
  * the session DB, session logs, or analytics. Cleared on finish / erase / restart.
- * Telegram capture also skips logging the answer (see telegramCapture.ts).
+ * That answer is not stored in the session or QC logs.
  */
 
 export type ImmigrationAnswer = "eligible" | "ineligible" | "declined";
@@ -30,34 +30,34 @@ export function passesImmigrationGate(
   return true;
 }
 
-const answers = new Map<number, ImmigrationAnswer>();
+const answers = new Map<string, ImmigrationAnswer>();
 /** Users currently on the immigration-status prompt – text replies are not logged. */
-const awaitingPrompt = new Set<number>();
+const awaitingPrompt = new Set<string>();
 
 export function getImmigrationAnswer(
-  telegramUserId: number,
+  userId: string,
 ): ImmigrationAnswer | null {
-  return answers.get(telegramUserId) ?? null;
+  return answers.get(userId) ?? null;
 }
 
 export function setImmigrationAnswer(
-  telegramUserId: number,
+  userId: string,
   answer: ImmigrationAnswer,
 ): void {
-  answers.set(telegramUserId, answer);
-  awaitingPrompt.delete(telegramUserId);
+  answers.set(userId, answer);
+  awaitingPrompt.delete(userId);
 }
 
-export function clearImmigrationAnswer(telegramUserId: number): void {
-  answers.delete(telegramUserId);
-  awaitingPrompt.delete(telegramUserId);
+export function clearImmigrationAnswer(userId: string): void {
+  answers.delete(userId);
+  awaitingPrompt.delete(userId);
 }
 
-export function markAwaitingImmigrationPrompt(telegramUserId: number): void {
-  awaitingPrompt.add(telegramUserId);
+export function markAwaitingImmigrationPrompt(userId: string): void {
+  awaitingPrompt.add(userId);
 }
 
 /** True while the immigration-status question is on screen (answer not yet chosen). */
-export function isAwaitingImmigrationPrompt(telegramUserId: number): boolean {
-  return awaitingPrompt.has(telegramUserId);
+export function isAwaitingImmigrationPrompt(userId: string): boolean {
+  return awaitingPrompt.has(userId);
 }

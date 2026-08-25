@@ -208,6 +208,8 @@ export function treeLocationForStep(step: StepId): ScreenLocationId | null {
     case "has_immigration_status":
       return "has_immigration_status";
     case "has_reopen_notify":
+    case "has_sms_opt_in":
+    case "has_sms_phone":
       return "has_reopen_notify";
     case "idle":
       return "finish";
@@ -285,7 +287,7 @@ export function trackExperienceScreen(session: SessionState): void {
   recordEvent({
     eventType: "screen_view",
     source: "bot",
-    telegramUserId: session.telegramUserId,
+    userId: session.userId,
     campaignId: session.campaignId,
     programId: program,
     label: location,
@@ -303,13 +305,13 @@ export function trackExperienceScreen(session: SessionState): void {
 }
 
 export function trackReportCreated(
-  telegramUserId: number,
+  userId: string,
   campaignId?: string | null,
 ): void {
   recordEvent({
     eventType: "report_created",
     source: "bot",
-    telegramUserId,
+    userId,
     campaignId: campaignId ?? null,
     label: "report_created",
   });

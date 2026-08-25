@@ -122,7 +122,7 @@ function resolveImmigrationStatus(
   if (opts && "immigrationStatus" in opts) {
     return opts.immigrationStatus ?? null;
   }
-  return getImmigrationAnswer(session.telegramUserId);
+  return getImmigrationAnswer(session.userId);
 }
 
 export function buildQueue(
@@ -681,7 +681,7 @@ function collectUnassessedProgramIds(session: SessionState): Set<string> {
     }
   }
 
-  if (getImmigrationAnswer(session.telegramUserId) === null) {
+  if (getImmigrationAnswer(session.userId) === null) {
     for (const status of ["eligible", "ineligible"] as const) {
       for (const id of buildQueue(probe, { immigrationStatus: status })) {
         addIfOpen(id);
@@ -810,7 +810,7 @@ export function estimateMaxScreensRemaining(session: SessionState): number {
  * households get wins before a sensitive question.
  */
 export function queueNeedsStatusGate(session: SessionState): boolean {
-  if (getImmigrationAnswer(session.telegramUserId) !== null) return false;
+  if (getImmigrationAnswer(session.userId) !== null) return false;
   if (pickNextTriageGate(session)) return false;
 
   const have = new Set([

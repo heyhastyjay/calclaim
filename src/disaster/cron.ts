@@ -1,5 +1,4 @@
 import cron from "node-cron";
-import type { Bot } from "grammy";
 import { scanCdssWindows, type ExtractedWindow } from "./cdss.js";
 import {
   daysSinceSuccess,
@@ -112,7 +111,6 @@ export interface DisasterScanSummary {
  * to approve it.
  */
 export async function runDisasterScan(
-  bot: Bot | null,
   tz: string,
   publicBaseUrl: string,
 ): Promise<DisasterScanSummary> {
@@ -183,12 +181,9 @@ export async function runDisasterScan(
 
     if (result.published) {
       published.push(result.window);
-      if (bot) {
-        await sendDeveloperAlert(
-          bot,
-          formatAutoPublishAlert(result.window, validation, publicBaseUrl),
-        );
-      }
+      await sendDeveloperAlert(
+        formatAutoPublishAlert(result.window, validation, publicBaseUrl),
+      );
     } else if (!publish && result.window.status === "pending") {
       held.push({ window: result.window, validation });
       // A window can stay held for days. Report it when it first fails, or when
@@ -197,23 +192,20 @@ export async function runDisasterScan(
         result.previous == null ||
         result.previous.status !== "pending" ||
         failedChecksChanged(result.previous, validation);
-      if (changed && bot) {
+      if (changed) {
         await sendDeveloperAlert(
-          bot,
           formatHeldWindowAlert(result.window, validation, publicBaseUrl),
         );
       }
     }
   }
 
-  if (bot) {
-    for (const source of ["fema", "cdss", "fns"] as const) {
-      const state = getScanState(source);
-      if (!state?.lastError) continue;
-      const days = daysSinceSuccess(source);
-      if (days == null || days >= STALE_AFTER_DAYS[source]) {
-        await sendDeveloperAlert(bot, formatStalenessAlert(source, days));
-      }
+  for (const source of ["fema", "cdss", "fns"] as const) {
+    const state = getScanState(source);
+    if (!state?.lastError) continue;
+    const days = daysSinceSuccess(source);
+    if (days == null || days >= STALE_AFTER_DAYS[source]) {
+      await sendDeveloperAlert(formatStalenessAlert(source, days));
     }
   }
 
@@ -237,16 +229,14 @@ export async function runDisasterScan(
 }
 
 export function startDisasterScanCron(
-  bot: Bot,
   tz: string,
   publicBaseUrl: string,
 ): void {
-  // Daily: FNS caps application periods at 7 days, so weekly lag can miss a whole window.
   cron.schedule(
     "0 7 * * *",
     async () => {
       try {
-        await runDisasterScan(bot, tz, publicBaseUrl);
+        await runDisasterScan(tz, publicBaseUrl);
       } catch (err) {
         console.error("[disaster] scan failed:", err);
       }

@@ -22,17 +22,9 @@ export function estimateFormFillMinutes(
   return niceMinutes(raw);
 }
 
-export function formatFormFillEstimate(
-  program: Program,
-  docsInHand: DocId[],
-): string {
-  const min = estimateFormFillMinutes(program, docsInHand);
-  return `Est. ~${min} min to fill out form`;
-}
-
 function niceMinutes(n: number): number {
   const rounded = Math.round(n);
   if (rounded <= 5) return Math.max(3, rounded);
-  // Snap to 5-minute steps for easier scanning on offer cards.
+  // Snap to 5-minute steps for easier scanning in the Application Guide.
   return Math.max(5, Math.round(rounded / 5) * 5);
 }

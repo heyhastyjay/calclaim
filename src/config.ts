@@ -61,7 +61,7 @@ export function loadConfig() {
       ? false
       : true;
   return {
-    token: env("TELEGRAM_BOT_TOKEN"),
+    token: process.env.TELEGRAM_BOT_TOKEN ?? "",
     mode,
     webhookUrl: process.env.WEBHOOK_URL,
     webhookSecret: process.env.WEBHOOK_SECRET ?? "calclaim-webhook",

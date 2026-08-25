@@ -64,13 +64,13 @@ export function isFunnelStage(id: string): id is FunnelStageId {
 
 export function trackFunnel(
   stage: FunnelStageId,
-  telegramUserId?: number | null,
+  userId?: string | null,
   extras?: { programId?: string | null; campaignId?: string | null },
 ): void {
   recordEvent({
     eventType: "funnel",
     source: "bot",
-    telegramUserId: telegramUserId ?? null,
+    userId: userId ?? null,
     programId: extras?.programId ?? null,
     campaignId: extras?.campaignId ?? null,
     label: stage,

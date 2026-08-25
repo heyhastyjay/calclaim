@@ -20,7 +20,7 @@ export function listHeldQualifyingPrograms(
 
   const immigration =
     session.savedImmigrationStatus ??
-    getImmigrationAnswer(session.telegramUserId);
+    getImmigrationAnswer(session.userId);
 
   // Probe queue as if held programs were offerable: temporarily ignore hold by
   // checking eligibility via buildQueue after swapping availability is hard, so

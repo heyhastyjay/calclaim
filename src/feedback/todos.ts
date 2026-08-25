@@ -10,7 +10,7 @@ export type FeedbackTodoStatus = "open" | "done" | "disqualified";
 export interface DeveloperFeedbackTodo {
   id: number;
   createdAt: string;
-  telegramUserId: number;
+  userId: string;
   step: string;
   source: FeedbackSource;
   text: string;
@@ -82,6 +82,7 @@ export function initFeedbackTodos(database: Database.Database): void {
   ensureColumn(db, "developer_feedback_todos", "group_id", "TEXT");
   ensureColumn(db, "developer_feedback_todos", "point_index", "INTEGER NOT NULL DEFAULT 0");
   ensureColumn(db, "developer_feedback_todos", "ticketed_at", "TEXT");
+  ensureColumn(db, "developer_feedback_todos", "user_id", "TEXT");
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_feedback_todos_campaign
       ON developer_feedback_todos(campaign_id, status);
@@ -100,7 +101,7 @@ function newGroupId(): string {
 }
 
 function insertTodoRow(input: {
-  telegramUserId: number;
+  userId: string | number;
   step: string;
   source: FeedbackSource;
   text: string;
@@ -115,13 +116,14 @@ function insertTodoRow(input: {
   const result = getDb()
     .prepare(
       `INSERT INTO developer_feedback_todos
-        (created_at, telegram_user_id, step, source, text, transcript_status, status,
+        (created_at, telegram_user_id, user_id, step, source, text, transcript_status, status,
          session_snapshot, campaign_id, partner_slug, group_id, point_index)
-       VALUES (?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?)`,
     )
     .run(
       createdAt,
-      input.telegramUserId,
+      0,
+      String(input.userId),
       input.step,
       input.source,
       input.text,
@@ -135,7 +137,7 @@ function insertTodoRow(input: {
   return {
     id: Number(result.lastInsertRowid),
     createdAt,
-    telegramUserId: input.telegramUserId,
+    userId: String(input.userId),
     step: input.step,
     source: input.source,
     text: input.text,
@@ -172,7 +174,7 @@ export function insertFeedbackTodo(input: {
     campaignId: input.session.campaignId,
   });
   return insertTodoRow({
-    telegramUserId: input.session.telegramUserId,
+    userId: input.session.userId,
     step: input.session.step,
     source: input.source,
     text: input.text,
@@ -193,7 +195,7 @@ export function insertContactFeedbackTodo(
   if (fields.email) lines.push(`Email: ${fields.email}`);
   if (fields.comments) lines.push(fields.comments);
   return insertTodoRow({
-    telegramUserId: 0,
+    userId: 0,
     step: "contact_form",
     source: "contact",
     text: lines.join("\n"),
@@ -216,7 +218,7 @@ export function insertTreeFeedbackTodo(
   const treePath = `/dev${hash}`;
   const step = fields.step.trim() || "tree_review";
   return insertTodoRow({
-    telegramUserId: 0,
+    userId: 0,
     step,
     source: "tree",
     text: fields.text.trim(),
@@ -240,7 +242,7 @@ export async function ingestPartnerAttributedFeedback(input: {
   source: FeedbackSource;
   campaignId: string;
   partnerSlug: string;
-  telegramUserId?: number;
+  userId?: string;
   step?: string;
   transcriptStatus?: string | null;
   session?: SessionState | null;
@@ -283,7 +285,7 @@ export async function ingestPartnerAttributedFeedback(input: {
 
   const tickets = points.map((point, index) =>
     insertTodoRow({
-      telegramUserId: input.telegramUserId ?? input.session?.telegramUserId ?? 0,
+      userId: input.userId ?? input.session?.userId ?? "0",
       step: input.step ?? input.session?.step ?? "partner_feedback",
       source: input.source,
       text: point,
@@ -314,7 +316,7 @@ export async function ingestPartnerLandingFeedback(input: {
     source: "partner",
     campaignId: input.campaignId,
     partnerSlug: input.partnerSlug,
-    telegramUserId: 0,
+    userId: "0",
     step: "partner_landing",
     sessionSnapshotExtra: {
       channel: "partner_landing",
@@ -422,10 +424,12 @@ export function setFeedbackTodoTicketed(
   return updated ? rowToTodo(updated) : null;
 }
 
-export function eraseUserFeedbackTodos(telegramUserId: number): void {
+export function eraseUserFeedbackTodos(userId: string | number): void {
   getDb()
-    .prepare(`DELETE FROM developer_feedback_todos WHERE telegram_user_id = ?`)
-    .run(telegramUserId);
+    .prepare(
+      `DELETE FROM developer_feedback_todos WHERE user_id = ? OR telegram_user_id = ?`,
+    )
+    .run(String(userId), userId);
 }
 
 export function countOpenFeedbackTodos(): number {
@@ -476,7 +480,7 @@ function rowToTodo(row: Record<string, unknown>): DeveloperFeedbackTodo {
   return {
     id: Number(row.id),
     createdAt: String(row.created_at),
-    telegramUserId: Number(row.telegram_user_id),
+    userId: String(row.user_id ?? row.telegram_user_id ?? ""),
     step: String(row.step),
     source: row.source as FeedbackSource,
     text: String(row.text),

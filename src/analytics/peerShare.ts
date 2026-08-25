@@ -13,8 +13,8 @@ export type ShareOutPrompt = "opt_in" | "help" | "idle" | "unknown";
 
 export interface ReferralEdgeRow {
   id: number;
-  referrer_user_id: number | null;
-  recipient_user_id: number;
+  referrer_user_id: string | null;
+  recipient_user_id: string;
   campaign_id: string;
   share_kind: "link" | "qr";
   referrer_token: string | null;
@@ -25,16 +25,23 @@ let peerShareDb: Database.Database | null = null;
 
 export function initPeerShare(db: Database.Database): void {
   peerShareDb = db;
+  const tokenCols = db.prepare(`PRAGMA table_info(peer_share_tokens)`).all() as Array<{
+    name: string;
+  }>;
+  if (tokenCols.some((c) => c.name === "telegram_user_id")) {
+    db.exec(`DROP TABLE IF EXISTS peer_share_tokens`);
+    db.exec(`DROP TABLE IF EXISTS referral_edges`);
+  }
   db.exec(`
     CREATE TABLE IF NOT EXISTS peer_share_tokens (
-      telegram_user_id INTEGER PRIMARY KEY,
+      user_id TEXT PRIMARY KEY,
       token TEXT NOT NULL UNIQUE,
       created_at TEXT NOT NULL
     );
     CREATE TABLE IF NOT EXISTS referral_edges (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      referrer_user_id INTEGER,
-      recipient_user_id INTEGER NOT NULL UNIQUE,
+      referrer_user_id TEXT,
+      recipient_user_id TEXT NOT NULL UNIQUE,
       campaign_id TEXT NOT NULL,
       share_kind TEXT NOT NULL,
       referrer_token TEXT,
@@ -108,30 +115,30 @@ function campaignsForToken(token: string): PeerShareCampaigns {
 }
 
 export function getOrCreatePeerShareCampaigns(
-  telegramUserId: number,
+  userId: string,
 ): PeerShareCampaigns {
   const db = getDb();
   const existing = db
     .prepare(
-      `SELECT token FROM peer_share_tokens WHERE telegram_user_id = ?`,
+      `SELECT token FROM peer_share_tokens WHERE user_id = ?`,
     )
-    .get(telegramUserId) as { token: string } | undefined;
+    .get(userId) as { token: string } | undefined;
   if (existing?.token) return campaignsForToken(existing.token);
 
   const token = randomBytes(5).toString("hex").slice(0, 10);
   const createdAt = new Date().toISOString();
   try {
     db.prepare(
-      `INSERT INTO peer_share_tokens (telegram_user_id, token, created_at)
+      `INSERT INTO peer_share_tokens (user_id, token, created_at)
        VALUES (?, ?, ?)`,
-    ).run(telegramUserId, token, createdAt);
+    ).run(userId, token, createdAt);
     return campaignsForToken(token);
   } catch {
     const raced = db
       .prepare(
-        `SELECT token FROM peer_share_tokens WHERE telegram_user_id = ?`,
+        `SELECT token FROM peer_share_tokens WHERE user_id = ?`,
       )
-      .get(telegramUserId) as { token: string } | undefined;
+      .get(userId) as { token: string } | undefined;
     if (raced?.token) return campaignsForToken(raced.token);
     throw new Error("Could not allocate a friend-share token");
   }
@@ -140,16 +147,16 @@ export function getOrCreatePeerShareCampaigns(
 /** Look up who owns a friend-share campaign (null for legacy / unknown tokens). */
 export function lookupReferrerUserId(
   campaignId: string | null | undefined,
-): number | null {
+): string | null {
   if (!peerShareDb) return null;
   const token = peerShareTokenFromCampaignId(campaignId);
   if (!token) return null;
   const row = peerShareDb
     .prepare(
-      `SELECT telegram_user_id FROM peer_share_tokens WHERE token = ?`,
+      `SELECT user_id FROM peer_share_tokens WHERE token = ?`,
     )
-    .get(token) as { telegram_user_id: number } | undefined;
-  return row?.telegram_user_id ?? null;
+    .get(token) as { user_id: string } | undefined;
+  return row?.user_id ?? null;
 }
 
 /**
@@ -175,7 +182,7 @@ export function peerShareAttributionMeta(
  * Also writes a `share_in` analytics event for the event log.
  */
 export function recordReferralFromBotStart(input: {
-  recipientUserId: number;
+  recipientUserId: string;
   campaignId: string | null;
 }): void {
   if (!peerShareDb || !input.campaignId) return;
@@ -221,7 +228,7 @@ export function recordReferralFromBotStart(input: {
     eventType: "share_in",
     source: kind,
     campaignId: input.campaignId,
-    telegramUserId: input.recipientUserId,
+    userId: input.recipientUserId,
     meta: {
       referrer_user_id: referrerUserId,
       referrer_token: token,
@@ -244,26 +251,26 @@ export function listReferralEdges(): ReferralEdgeRow[] {
 }
 
 /** Drop the user↔token mapping on erase. Historical /go/sl_… events stay anonymous. */
-export function erasePeerShareToken(telegramUserId: number): void {
+export function erasePeerShareToken(userId: string): void {
   if (!peerShareDb) return;
   peerShareDb
-    .prepare(`DELETE FROM peer_share_tokens WHERE telegram_user_id = ?`)
-    .run(telegramUserId);
+    .prepare(`DELETE FROM peer_share_tokens WHERE user_id = ?`)
+    .run(userId);
 }
 
 /** Remove referral graph rows that name this user (as sharer or recipient). */
-export function eraseReferralEdgesForUser(telegramUserId: number): void {
+export function eraseReferralEdgesForUser(userId: string): void {
   if (!peerShareDb) return;
   peerShareDb
     .prepare(
       `DELETE FROM referral_edges
        WHERE referrer_user_id = ? OR recipient_user_id = ?`,
     )
-    .run(telegramUserId, telegramUserId);
+    .run(userId, userId);
 }
 
 export function trackShareOut(input: {
-  telegramUserId: number;
+  userId: string;
   campaignId: string;
   source: "qr" | "link";
   prompt?: ShareOutPrompt;
@@ -273,7 +280,7 @@ export function trackShareOut(input: {
     eventType: "share_out",
     source: input.source,
     campaignId: input.campaignId,
-    telegramUserId: input.telegramUserId,
+    userId: input.userId,
     meta: {
       prompt: input.prompt ?? "unknown",
       share_kind: input.source,

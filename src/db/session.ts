@@ -26,11 +26,12 @@ export function initDb(databasePath: string): void {
   db = new Database(databasePath);
   db.exec(`
     CREATE TABLE IF NOT EXISTS sessions (
-      telegram_user_id INTEGER PRIMARY KEY,
+      user_id TEXT PRIMARY KEY,
       state_json TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );
   `);
+  migrateSessionsToUserId(db);
   initAnalytics(db);
   initPeerShare(db);
   initWatchdog(db);
@@ -43,15 +44,31 @@ export function initDb(databasePath: string): void {
   initDonations(db);
 }
 
+/** Drop integer Telegram session keys; web users are UUID strings. */
+function migrateSessionsToUserId(database: Database.Database): void {
+  const cols = database.prepare(`PRAGMA table_info(sessions)`).all() as Array<{
+    name: string;
+  }>;
+  if (!cols.some((c) => c.name === "telegram_user_id")) return;
+  database.exec(`DROP TABLE IF EXISTS sessions`);
+  database.exec(`
+    CREATE TABLE sessions (
+      user_id TEXT PRIMARY KEY,
+      state_json TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+  `);
+}
+
 function getDb(): Database.Database {
   if (!db) throw new Error("DB not initialized");
   return db;
 }
 
-export function emptySession(telegramUserId: number): SessionState {
+export function emptySession(userId: string): SessionState {
   const now = new Date().toISOString();
   return {
-    telegramUserId,
+    userId,
     step: "opt_in",
     branch: null,
     language: "en",
@@ -97,13 +114,16 @@ export function emptySession(telegramUserId: number): SessionState {
     undoStack: [],
     createdAt: now,
     updatedAt: now,
+    chatTurns: [],
+    smsOptIn: null,
+    phoneE164: null,
   };
 }
 
-export function loadSession(telegramUserId: number): SessionState | null {
+export function loadSession(userId: string): SessionState | null {
   const row = getDb()
-    .prepare("SELECT state_json FROM sessions WHERE telegram_user_id = ?")
-    .get(telegramUserId) as { state_json: string } | undefined;
+    .prepare("SELECT state_json FROM sessions WHERE user_id = ?")
+    .get(userId) as { state_json: string } | undefined;
   if (!row) return null;
   const state = JSON.parse(row.state_json) as SessionState;
   if (state.lastBotMessage === undefined) state.lastBotMessage = null;
@@ -158,6 +178,9 @@ export function loadSession(telegramUserId: number): SessionState | null {
   if (state.screensSeen === undefined) state.screensSeen = [];
   if (state.screenShownAt === undefined) state.screenShownAt = null;
   if (state.undoStack === undefined) state.undoStack = [];
+  if (!Array.isArray(state.chatTurns)) state.chatTurns = [];
+  if (state.smsOptIn === undefined) state.smsOptIn = null;
+  if (state.phoneE164 === undefined) state.phoneE164 = null;
   return state;
 }
 
@@ -165,32 +188,41 @@ export function saveSession(state: SessionState): void {
   state.updatedAt = new Date().toISOString();
   getDb()
     .prepare(
-      `INSERT INTO sessions (telegram_user_id, state_json, updated_at)
+      `INSERT INTO sessions (user_id, state_json, updated_at)
        VALUES (?, ?, ?)
-       ON CONFLICT(telegram_user_id) DO UPDATE SET
+       ON CONFLICT(user_id) DO UPDATE SET
          state_json = excluded.state_json,
          updated_at = excluded.updated_at`,
     )
-    .run(state.telegramUserId, JSON.stringify(state), state.updatedAt);
+    .run(state.userId, JSON.stringify(state), state.updatedAt);
   writeSessionProgramLog(state);
 }
 
-export function deleteSession(telegramUserId: number): void {
-  eraseTelegramUserData(telegramUserId);
-  erasePeerShareToken(telegramUserId);
-  eraseReferralEdgesForUser(telegramUserId);
-  eraseSessionProgramLog(telegramUserId);
+export function deleteSession(userId: string): void {
+  eraseTelegramUserData(userId);
+  erasePeerShareToken(userId);
+  eraseReferralEdgesForUser(userId);
+  eraseSessionProgramLog(userId);
   getDb()
-    .prepare("DELETE FROM sessions WHERE telegram_user_id = ?")
-    .run(telegramUserId);
+    .prepare("DELETE FROM sessions WHERE user_id = ?")
+    .run(userId);
 }
 
-export function getOrCreateSession(telegramUserId: number): SessionState {
-  const existing = loadSession(telegramUserId);
+export function getOrCreateSession(userId: string): SessionState {
+  const existing = loadSession(userId);
   if (existing) return existing;
-  const fresh = emptySession(telegramUserId);
+  const fresh = emptySession(userId);
   saveSession(fresh);
   return fresh;
+}
+
+export function listSessionsByPhone(phoneE164: string): SessionState[] {
+  const rows = getDb()
+    .prepare("SELECT state_json FROM sessions")
+    .all() as { state_json: string }[];
+  return rows
+    .map((r) => JSON.parse(r.state_json) as SessionState)
+    .filter((s) => s.phoneE164 === phoneE164);
 }
 
 export function listReminderSessions(): SessionState[] {

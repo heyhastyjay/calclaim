@@ -189,7 +189,7 @@ export function toPublicImpactStats(stats: ImpactStats): PublicImpactStats {
 export const DEFAULT_IMPACT_STATS_MODE: StatsSource = "live";
 
 /** @deprecated Use DEFAULT_IMPACT_STATS_MODE / impactStatsMode(). */
-export const USE_SAMPLE_CHART_SERIES = DEFAULT_IMPACT_STATS_MODE === "demo";
+export const USE_SAMPLE_CHART_SERIES = false;
 
 export function impactStatsMode(): StatsSource {
   const env = process.env.IMPACT_STATS_MODE?.trim().toLowerCase();

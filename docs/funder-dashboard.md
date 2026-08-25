@@ -55,11 +55,11 @@ Demo partners live in [`library/partners.json`](../library/partners.json) (linke
 
 | Route | Event | Then |
 |---|---|---|
-| `GET /go/:campaignId` | `awareness` (qr or link; peer shares include referrer meta) | Bridge → `t.me/<bot>?start=<campaignId>` |
+| `GET /go/:campaignId` | `awareness` (qr or link; peer shares include referrer meta) | 302 → `/claim?c=<campaignId>` |
 | Help / finish-line **Share** | `share_out` + unique `sl_` / `sq_` campaign (+ prompt meta) | Friend gets `/go/sl_…` or `/go/sq_…` |
 | Friend `/start` via peer share | `bot_start` + `share_in` + `referral_edges` row (first touch) | opt-in flow |
 | `GET /r/:programId` | `program_open` | 302 → official `applyUrl` |
-| Telegram `/start <payload>` | `bot_start` + session `campaignId` | opt-in flow |
+| `/claim` first load | `bot_start` + session `campaignId` | opt-in flow |
 | Offer “Add to My Application Guide” | `follow_through` (with session campaign) | next-steps PDF |
 
 Campaign pins live in [`library/campaigns.json`](../library/campaigns.json). Print partner QRs from `/api/qr/partner/:slug` or point posters at `/go/<id>`.
@@ -77,12 +77,12 @@ The public site (`/impact`, `/partners/…`) can show either:
 
 | Mode | What you see | Env / code |
 |---|---|---|
-| **live** (default) | Real `analytics_events` (operator Telegram ids excluded; library demo partners omitted from the leaderboard) | `IMPACT_STATS_MODE=live` or default in `DEFAULT_IMPACT_STATS_MODE` |
+| **live** (default) | Real `analytics_events` (operator ids excluded; library demo partners omitted from the leaderboard) | `IMPACT_STATS_MODE=live` or default in `DEFAULT_IMPACT_STATS_MODE` |
 | **demo** | Staged ~90-day “fully running” metrics, map, partner leaderboard | `IMPACT_STATS_MODE=demo` |
 
-**Recording always continues** – QR landings (`/go/…`), Telegram funnel steps, and apply redirects (`/r/…`) keep writing to SQLite regardless of display mode. Flip the site by setting `IMPACT_STATS_MODE=demo` (or ask to “switch website to demo data”).
+**Recording always continues** – QR landings (`/go/…`), `/claim` funnel steps, and apply redirects (`/r/…`) keep writing to SQLite regardless of display mode. Flip the site by setting `IMPACT_STATS_MODE=demo` (or ask to “switch website to demo data”).
 
-Exclude your own Telegram traffic from live rollups (your user id, not a phone number – Telegram rarely stores phone unless the user shared a contact):
+Exclude operator test traffic from live rollups (legacy numeric user ids, if any remain in events):
 
 ```bash
 OPERATOR_TELEGRAM_USER_IDS=123456789
@@ -90,7 +90,7 @@ OPERATOR_TELEGRAM_USER_IDS=123456789
 # DEVELOPER_TELEGRAM_CHAT_ID=123456789
 ```
 
-Awareness clicks that happen within a few minutes of an excluded user’s `/start` on the same campaign are also dropped (operator testing Open CalClaim → Telegram).
+Awareness clicks that happen within a few minutes of an excluded user’s `bot_start` on the same campaign are also dropped (operator testing Open CalClaim).
 
 API payloads include `statsSource: "demo" | "live"` and always attach `usersPerDayLive` so a flip is one config change.
 
@@ -104,8 +104,7 @@ Writes fake rows into `analytics_events` (clears prior events), including `scree
 
 ## Env
 
-- `PUBLIC_BASE_URL` – required in production so Telegram buttons hit *your* redirects  
-- `TELEGRAM_BOT_USERNAME` – optional; resolved via `getMe()` at boot  
-- `PORT` – web + (webhook) Telegram share the same listener  
+- `PUBLIC_BASE_URL` – required in production so QR landings and apply redirects use *your* origin  
+- `PORT` – web listener  
 - `IMPACT_STATS_MODE` – `live` (default) or `demo` for public dashboards
-- `OPERATOR_TELEGRAM_USER_IDS` – comma-separated Telegram user ids omitted from live rollups
+- `OPERATOR_TELEGRAM_USER_IDS` – optional legacy numeric ids omitted from live rollups

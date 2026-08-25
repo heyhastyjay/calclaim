@@ -2,7 +2,7 @@
   "name": "calclaim",
   "version": "2.0.0",
   "private": true,
-  "description": "CalClaim v2 – California financial aid navigator on Telegram",
+  "description": "CalClaim v2 – California financial aid navigator as a web chat",
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",
@@ -21,7 +21,6 @@
   },
   "dependencies": {
     "better-sqlite3": "^11.9.1",
-    "grammy": "^1.35.0",
     "jpeg-js": "^0.4.4",
     "node-cron": "^3.0.3",
     "nodemailer": "^9.0.3",

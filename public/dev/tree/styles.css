@@ -183,6 +183,13 @@
   background: rgba(247, 243, 234, 0.16);
 }
 
+.phone-btn.is-done {
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-align: center;
+}
+
 .phone-btn:disabled,
 .phone-btn.is-url {
   opacity: 0.55;

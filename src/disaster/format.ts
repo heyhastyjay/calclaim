@@ -1,10 +1,6 @@
+import { formatDisplayDate } from "../lib/dates.js";
 import type { ApplyPeriod } from "./cdss.js";
 import type { DisasterWindow } from "./db.js";
-
-const MONTH_ABBR = [
-  "Jan", "Feb", "Mar", "Apr", "May", "Jun",
-  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-];
 
 export function todayYmd(tz = process.env.TZ ?? "America/Los_Angeles"): string {
   return new Intl.DateTimeFormat("en-CA", {
@@ -21,47 +17,30 @@ function parts(ymd: string): { y: number; m: number; d: number } | null {
   return { y: Number(m[1]), m: Number(m[2]), d: Number(m[3]) };
 }
 
-function monthDay(ymd: string): string {
-  const p = parts(ymd);
-  if (!p) return ymd;
-  return `${MONTH_ABBR[p.m - 1] ?? p.m} ${p.d}`;
-}
-
 function periodText(period: ApplyPeriod): string {
   const a = parts(period.start);
   const b = parts(period.end);
-  if (!a || !b) return `${period.start} to ${period.end}`;
-  if (period.start === period.end) return monthDay(period.start);
-  if (a.m === b.m && a.y === b.y) return `${monthDay(period.start)}-${b.d}`;
-  return `${monthDay(period.start)} - ${monthDay(period.end)}`;
+  if (!a || !b) {
+    return `${formatDisplayDate(period.start)} to ${formatDisplayDate(period.end)}`;
+  }
+  if (period.start === period.end) return formatDisplayDate(period.start);
+  return `${formatDisplayDate(period.start)}-${formatDisplayDate(period.end)}`;
 }
 
-/** "Feb 10-14 and Feb 18-19, 2025" – one entry per contiguous run of days. */
+/** "2/10/25-2/14/25 and 2/18/25-2/19/25" – one entry per contiguous run of days. */
 export function formatApplyPeriods(periods: ApplyPeriod[]): string {
   if (!periods.length) return "";
-  const years = new Set(
-    periods.flatMap((p) => [parts(p.start)?.y, parts(p.end)?.y]).filter((y) => y != null),
-  );
-  if (years.size === 1) {
-    const year = [...years][0];
-    return `${periods.map(periodText).join(" and ")}, ${year}`;
-  }
-  return periods
-    .map((p) => {
-      const y = parts(p.start)?.y;
-      return y ? `${periodText(p)}, ${y}` : periodText(p);
-    })
-    .join(" and ");
+  return periods.map(periodText).join(" and ");
 }
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-/** "Mon, Feb 10" – a weekday helps someone plan around a short window. */
+/** "Mon, 2/10/25" – a weekday helps someone plan around a short window. */
 export function formatOpenDay(ymd: string): string {
   const p = parts(ymd);
-  if (!p) return ymd;
+  if (!p) return formatDisplayDate(ymd);
   const dow = new Date(`${ymd}T12:00:00Z`).getUTCDay();
-  return `${WEEKDAYS[dow] ?? ""}, ${monthDay(ymd)}`.replace(/^, /, "");
+  return `${WEEKDAYS[dow] ?? ""}, ${formatDisplayDate(ymd)}`.replace(/^, /, "");
 }
 
 /**
@@ -79,19 +58,16 @@ export function formatWindowTiming(
   return `Applications open ${formatOpenDay(first)} – apply ${all} only`;
 }
 
-/** "Jan 7 - Jan 31, 2025" for the incident period residency is tested against. */
+/** "1/7/25 - 1/31/25" for the incident period residency is tested against. */
 export function formatIncidentRange(
   begin: string | null,
   end: string | null,
 ): string | null {
   if (!begin) return null;
-  const a = parts(begin);
-  if (!a) return null;
-  if (!end || end === begin) return `${monthDay(begin)}, ${a.y}`;
-  const b = parts(end);
-  if (!b) return `${monthDay(begin)}, ${a.y}`;
-  if (a.y === b.y) return `${monthDay(begin)} - ${monthDay(end)}, ${a.y}`;
-  return `${monthDay(begin)}, ${a.y} - ${monthDay(end)}, ${b.y}`;
+  if (!parts(begin)) return null;
+  if (!end || end === begin) return formatDisplayDate(begin);
+  if (!parts(end)) return formatDisplayDate(begin);
+  return `${formatDisplayDate(begin)} - ${formatDisplayDate(end)}`;
 }
 
 export function formatCounties(counties: string[]): string {

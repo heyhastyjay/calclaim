@@ -9,7 +9,7 @@ import { renderNextStepsPdf } from "../src/nextsteps/pdf.js";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 const sample: SessionState = {
-  telegramUserId: 0,
+  userId: "sample",
   step: "idle",
   branch: "yes",
   language: "en",
@@ -43,10 +43,6 @@ const sample: SessionState = {
   queue: ["liheap", "esa", "amp"],
   queueIndex: 0,
   alreadyOn: [],
-  lastBotMessage: null,
-  campaignId: "qr_website",
-  screensSeen: [],
-  screenShownAt: null,
   items: [
     {
       programId: "calfresh",
@@ -132,8 +128,16 @@ const sample: SessionState = {
   reopenWatchProgramIds: [],
   savedImmigrationStatus: null,
   awaitingConfirm: null,
+  lastBotMessage: null,
+  campaignId: "qr_website",
+  screensSeen: [],
+  screenShownAt: null,
+  undoStack: [],
   createdAt: new Date().toISOString(),
   updatedAt: new Date().toISOString(),
+  chatTurns: [],
+  smsOptIn: null,
+  phoneE164: null,
 };
 
 const outDir = path.join(root, "docs", "samples");

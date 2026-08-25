@@ -1,9 +1,10 @@
 /**
- * Temporary in-memory walkthrough of the Telegram message tree.
+ * In-memory walkthrough of the CalClaim question tree (same engine as /claim).
  * Replays the same ranker + next-steps transitions the bot uses.
  * Does not persist sessions or touch analytics.
  */
 
+import { randomUUID } from "node:crypto";
 import { docLabel, missingDocs } from "../library/docs.js";
 import {
   countyFromZip,
@@ -39,7 +40,11 @@ import {
   openTodos,
   upsertItem,
 } from "../nextsteps/model.js";
-import { HOUSEHOLD_EXPLAIN, IMMIGRATION_STATUS_PROMPT } from "../privacy/copy.js";
+import {
+  HOUSEHOLD_EXPLAIN,
+  IMMIGRATION_STATUS_PROMPT,
+  PRIVACY_POLICY_URL,
+} from "../privacy/copy.js";
 import {
   applySkipCascade,
   extendOfferQueue,
@@ -66,7 +71,11 @@ import {
   offerableDisasterWindows,
   zipInOfferableDisasterArea,
 } from "../disaster/liveWindow.js";
-import { GATE_NONE_ID, GATE_OPTIONS } from "../bot/keyboards.js";
+import {
+  GATE_NONE_ID,
+  GATE_OPTIONS,
+  MULTISELECT_DONE_LABEL,
+} from "../flow/options.js";
 import { formatOfferCardText } from "../bot/offerCard.js";
 import {
   SHUTOFF_ADDRESS_PROMPT,
@@ -92,6 +101,7 @@ import {
   programNeedsMeterSharingGate,
   programNeedsNotMasterMetered,
 } from "../library/sharedMeter.js";
+import { toE164Us } from "../sms/phone.js";
 
 export type ReqState = "met" | "unmet" | "unknown" | "na";
 
@@ -290,17 +300,24 @@ function continueAfterWave(session: SessionState): void {
   }
   if (queueNeedsStatusGate(session)) {
     session.step = "has_immigration_status";
-    markAwaitingImmigrationPrompt(session.telegramUserId);
+    markAwaitingImmigrationPrompt(session.userId);
     return;
   }
   const held = listHeldQualifyingPrograms(session);
-  if (held.length && session.reopenNotifyOptIn === null) {
-    session.step = "has_reopen_notify";
+  if (held.length && session.reopenWatchProgramIds.length === 0) {
     session.reopenWatchProgramIds = held.map((p) => p.id);
+  }
+  goToSmsOrIdle(session);
+}
+
+function goToSmsOrIdle(session: SessionState): void {
+  if (session.smsOptIn === null) {
+    session.step = "has_sms_opt_in";
     return;
   }
   session.step = "idle";
-  session.remindersEnabled = true;
+  session.remindersEnabled =
+    session.smsOptIn === true && Boolean(session.phoneE164);
 }
 
 function askTriageGate(session: SessionState, gate: TriageGateId): void {
@@ -371,7 +388,7 @@ function askTriageGate(session: SessionState, gate: TriageGateId): void {
   }
 }
 
-async function applyAction(
+export async function applyAction(
   session: SessionState,
   data: string,
 ): Promise<{ notice: string | null }> {
@@ -384,7 +401,7 @@ async function applyAction(
   if (data === "opt:share") {
     return {
       notice:
-        "Share menu (copyable link + Telegram share + QR). Stays on OPT_IN until Start.",
+        "Share CalClaim from the menu after you finish, or copy your link.",
     };
   }
 
@@ -769,7 +786,7 @@ async function applyAction(
     data === "status:declined"
   ) {
     setImmigrationAnswer(
-      session.telegramUserId,
+      session.userId,
       data.slice("status:".length) as ImmigrationAnswer,
     );
     continueAfterWave(session);
@@ -819,13 +836,10 @@ async function applyAction(
       return { notice: null };
     }
     const held = listHeldQualifyingPrograms(session);
-    if (held.length && session.reopenNotifyOptIn === null) {
-      session.step = "has_reopen_notify";
+    if (held.length && session.reopenWatchProgramIds.length === 0) {
       session.reopenWatchProgramIds = held.map((p) => p.id);
-      return { notice: null };
     }
-    session.step = "idle";
-    session.remindersEnabled = true;
+    goToSmsOrIdle(session);
     return { notice: null };
   }
 
@@ -838,8 +852,11 @@ async function applyAction(
       session.reopenWatchProgramIds = [];
       session.savedImmigrationStatus = null;
     }
-    session.step = "idle";
-    session.remindersEnabled = true;
+    session.step = session.smsOptIn === null ? "has_sms_opt_in" : "idle";
+    if (session.step === "idle") {
+      session.remindersEnabled =
+        session.smsOptIn === true && Boolean(session.phoneE164);
+    }
     return {
       notice:
         data === "reopen:yes"
@@ -848,8 +865,35 @@ async function applyAction(
     };
   }
 
+  if (data === "sms:yes") {
+    session.smsOptIn = true;
+    session.reopenNotifyOptIn = true;
+    session.step = "has_sms_phone";
+    return { notice: null };
+  }
+  if (data === "sms:no") {
+    session.smsOptIn = false;
+    session.reopenNotifyOptIn = false;
+    session.phoneE164 = null;
+    session.remindersEnabled = false;
+    session.step = "idle";
+    return { notice: "No texts. You can still download your Application Guide here." };
+  }
+  if (data.startsWith("smsphone:")) {
+    const parsed = toE164Us(data.slice("smsphone:".length));
+    if (!parsed) {
+      return { notice: "Please enter a US phone number, like 415 555 0100." };
+    }
+    session.phoneE164 = parsed;
+    session.smsOptIn = true;
+    session.reopenNotifyOptIn = true;
+    session.remindersEnabled = true;
+    session.step = "idle";
+    return { notice: null };
+  }
+
   if (data === "idle:restart") {
-    const uid = session.telegramUserId;
+    const uid = session.userId;
     clearImmigrationAnswer(uid);
     Object.assign(session, emptySession(uid));
     return { notice: "Profile rewritten – starting over." };
@@ -858,11 +902,12 @@ async function applyAction(
   return { notice: `Unknown / unsupported review action: ${data}` };
 }
 
-function previewScreen(session: SessionState, canGoBack = false): ReviewScreen {
+export function previewScreen(session: SessionState, canGoBack = false): ReviewScreen {
   const screen = previewScreenInner(session);
   if (
     canGoBack &&
     screen.step !== "opt_in" &&
+    screen.step !== "gate" &&
     !screen.buttons.some((b) => b.action === "nav:back")
   ) {
     screen.buttons = [
@@ -882,10 +927,8 @@ function previewScreenInner(session: SessionState): ReviewScreen {
       title: "OPT_IN",
       text: `Find benefits for food, health, phone, and energy bills. CalClaim creates a personalized Application Guide that makes applying easier.
 
-At any time, text about an issue, correction or suggest an improvement.
-
 Estimates only. Not affiliated with any agency.
-Type 'help' for more options.`,
+Type 'help' in the message bar for more options.`,
       buttons: [
         { label: "Start", action: "opt:start", kind: "callback" },
         {
@@ -896,6 +939,11 @@ Type 'help' for more options.`,
         {
           label: "Donate",
           action: "https://calclaim.jayhasty.com/impact#donate",
+          kind: "url",
+        },
+        {
+          label: "Privacy policy",
+          action: PRIVACY_POLICY_URL,
           kind: "url",
         },
       ],
@@ -914,7 +962,7 @@ Type 'help' for more options.`,
         action: `gate:toggle:${GATE_NONE_ID}`,
         kind: "callback",
       },
-      { label: "— Done —", action: "gate:done", kind: "callback" },
+      { label: MULTISELECT_DONE_LABEL, action: "gate:done", kind: "callback" },
     );
     return {
       step,
@@ -923,7 +971,7 @@ Type 'help' for more options.`,
 
 ${HOUSEHOLD_EXPLAIN}
 
-Tap all that apply (or None), then Done.`,
+Select all that apply (or None), then Done.`,
       buttons,
     };
   }
@@ -1008,7 +1056,7 @@ Add up income for everyone you just counted.`,
       kind: "callback",
     });
     buttons.push({
-      label: "— Done —",
+      label: MULTISELECT_DONE_LABEL,
       action: "bills:done",
       kind: "callback",
     });
@@ -1017,7 +1065,7 @@ Add up income for everyone you just counted.`,
       title: "HAS_UTILITY_BILLS",
       text: `Which bills do you have in your name?
 
-Tap all that apply (or None), then Done.`,
+Select all that apply (or None), then Done.`,
       buttons,
     };
   }
@@ -1052,7 +1100,7 @@ Do you already know whether you're in one of those areas?`,
         },
       ],
       telegramNote:
-        "Telegram can't request GPS from an inline button. Use my location opens a Share location keyboard, then we snap to the nearest street.",
+        "Use my location asks the browser for GPS, then we snap to the nearest street.",
     };
   }
 
@@ -1070,7 +1118,7 @@ Do you already know whether you're in one of those areas?`,
         { label: "Skip – don't check", action: "shutoffaddr:skip", kind: "callback" },
       ],
       telegramNote:
-        "Telegram asks the phone for location permission, snaps to the nearest street, and checks PG&E's map. Street and GPS are not stored.",
+        "The browser asks for location permission, snaps to the nearest street, and checks PG&E's map. Street and GPS are not stored.",
       input: {
         placeholder: "e.g. 123 Main St, Santa Rosa",
         actionPrefix: "shutoffaddr:",
@@ -1339,6 +1387,39 @@ ${HOUSEHOLD_EXPLAIN}`,
     };
   }
 
+  if (step === "has_sms_opt_in") {
+    const held = listHeldQualifyingPrograms(session);
+    const heldBit = held.length
+      ? `\n\nThat includes deadline reminders and a text if a waitlisted program opens:\n\n${formatHeldProgramList(held)}\n`
+      : "\n\nThat includes deadline reminders and a text if a waitlisted program you may qualify for opens.\n";
+    return {
+      step,
+      title: "SMS UPDATES",
+      text: `Want text updates about deadlines and programs that reopen?${heldBit}\nWe'll only text if you say yes and share a number. You can reply STOP anytime.`,
+      buttons: [
+        { label: "Yes – text me", action: "sms:yes", kind: "callback" },
+        { label: "No thanks", action: "sms:no", kind: "callback" },
+      ],
+    };
+  }
+
+  if (step === "has_sms_phone") {
+    return {
+      step,
+      title: "PHONE NUMBER",
+      text: "What's the best US mobile number for those texts?",
+      buttons: [{ label: "Skip – don't text me", action: "sms:no", kind: "callback" }],
+      input: {
+        placeholder: "e.g. 415 555 0100",
+        actionPrefix: "smsphone:",
+        label: "Mobile number",
+        submitLabel: "Send",
+        maxLength: 16,
+        inputMode: "numeric",
+      },
+    };
+  }
+
   if (step === "has_reopen_notify") {
     const held = listHeldQualifyingPrograms(session);
     return {
@@ -1406,7 +1487,7 @@ ${HOUSEHOLD_EXPLAIN}`,
 
 ${formatStopOptOutMessage()}`,
         telegramNote:
-          "Telegram sends the empty-queue copy and the STOP line as separate messages. No Application Guide PDF.",
+          "CalClaim shows the empty-queue copy. No Application Guide PDF.",
         buttons: [
           {
             label: "Share CalClaim with friends",
@@ -1432,7 +1513,7 @@ ${formatStopOptOutMessage()}`,
 
 ${formatStopOptOutMessage()}`,
       telegramNote:
-        "Telegram sends summary → PDF (unassessed programs + arrival QR at bottom when applicable; BenefitsCal help link is on the PDF) → STOP as separate messages, then idle buttons.",
+        "CalClaim shows the summary, then idle chips (download guide, share). Unassessed programs and the arrival QR are on the PDF.",
       buttons: [
         {
           label: "Share CalClaim with friends",
@@ -2458,7 +2539,7 @@ function buildTree(session: SessionState): TreeNode[] {
       kind: "gate",
       active: step === "has_immigration_status",
       answered: (() => {
-        const v = getImmigrationAnswer(session.telegramUserId);
+        const v = getImmigrationAnswer(session.userId);
         return v ? immigrationLabel(v) : undefined;
       })(),
       note: "After cheaper gates · not stored on session",
@@ -2510,7 +2591,7 @@ function emptyCounts(): Record<ProgramReviewStatus, number> {
 export async function simulateTreeReview(
   actions: string[],
 ): Promise<TreeReviewSnapshot> {
-  const uid = -Math.floor(1_000_000_000 + Math.random() * 1_000_000_000);
+  const uid = randomUUID();
   const session = emptySession(uid);
   let notice: string | null = null;
 
@@ -2594,6 +2675,7 @@ export async function simulateTreeReview(
       whyThisScreen: whyThisScreen(session, nextGate),
       nextGate,
       // opt:start alone is the first question — no Back to opt-in.
+      // Gate itself never gets Back (see previewScreen), even after toggles.
       screen: previewScreen(
         session,
         actions.some((a) => String(a) !== "opt:start"),

@@ -18,7 +18,7 @@ export interface AnalyticsEventInput {
   source?: AnalyticsSource;
   campaignId?: string | null;
   programId?: string | null;
-  telegramUserId?: number | null;
+  userId?: string | null;
   lat?: number | null;
   lng?: number | null;
   label?: string | null;
@@ -31,6 +31,7 @@ export interface AnalyticsEventRow {
   source: string | null;
   campaign_id: string | null;
   program_id: string | null;
+  user_id: string | null;
   telegram_user_id: number | null;
   lat: number | null;
   lng: number | null;
@@ -74,6 +75,7 @@ export function initAnalytics(db: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_analytics_program ON analytics_events(program_id);
   `);
   ensureColumn(db, "analytics_events", "meta_json", "TEXT");
+  ensureColumn(db, "analytics_events", "user_id", "TEXT");
 }
 
 function getDb(): Database.Database {
@@ -88,15 +90,16 @@ export function recordEvent(input: AnalyticsEventInput): void {
   getDb()
     .prepare(
       `INSERT INTO analytics_events
-        (event_type, source, campaign_id, program_id, telegram_user_id, lat, lng, label, meta_json, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        (event_type, source, campaign_id, program_id, telegram_user_id, user_id, lat, lng, label, meta_json, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       input.eventType,
       input.source ?? null,
       input.campaignId ?? null,
       input.programId ?? null,
-      input.telegramUserId ?? null,
+      null,
+      input.userId ?? null,
       input.lat ?? null,
       input.lng ?? null,
       input.label ?? null,
@@ -108,12 +111,18 @@ export function recordEvent(input: AnalyticsEventInput): void {
 export function listEvents(): AnalyticsEventRow[] {
   return getDb()
     .prepare(
-      `SELECT id, event_type, source, campaign_id, program_id, telegram_user_id,
+      `SELECT id, event_type, source, campaign_id, program_id, telegram_user_id, user_id,
               lat, lng, label, meta_json, created_at
        FROM analytics_events
        ORDER BY created_at ASC`,
     )
     .all() as AnalyticsEventRow[];
+}
+
+export function eventUserId(row: AnalyticsEventRow): string | null {
+  if (row.user_id) return row.user_id;
+  if (row.telegram_user_id != null) return String(row.telegram_user_id);
+  return null;
 }
 
 export function countEvents(eventType?: AnalyticsEventType): number {

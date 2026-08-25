@@ -61,6 +61,8 @@ export type StepId =
   | "has_zip"
   | "has_immigration_status"
   | "has_reopen_notify"
+  | "has_sms_opt_in"
+  | "has_sms_phone"
   | "offer"
   | "idle"
   | "confirm_stop"
@@ -251,8 +253,16 @@ export interface LastBotMessage {
   parseMode?: "HTML" | "Markdown" | "MarkdownV2";
 }
 
+/** One bubble in the /claim texting transcript. */
+export interface ChatTurn {
+  id: string;
+  role: "bot" | "user";
+  text: string;
+  at: string;
+}
+
 export interface SessionState {
-  telegramUserId: number;
+  userId: string;
   step: StepId;
   branch: Branch | null;
   language: "en";
@@ -387,4 +397,10 @@ export interface SessionState {
   }>;
   createdAt: string;
   updatedAt: string;
+  /** Transcript for the web texting UI. */
+  chatTurns: ChatTurn[];
+  /** null = not asked yet. */
+  smsOptIn: boolean | null;
+  /** E.164 US number when they opted in to SMS; otherwise null. */
+  phoneE164: string | null;
 }

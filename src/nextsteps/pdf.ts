@@ -11,6 +11,7 @@ import {
   type TerritoryApplyLink,
 } from "../library/utilityTerritory.js";
 import { windowForProgram } from "../disaster/liveWindow.js";
+import { formatDisplayDate } from "../lib/dates.js";
 import { listUnassessedPrograms } from "../queue/ranker.js";
 import {
   closestDeadline,
@@ -69,7 +70,7 @@ function statusLabel(status: TodoStatus): string {
 function deadlineLine(item: NextStepsItem, taxSeason: boolean): string {
   if (item.deadlineLabel) {
     return item.deadlineDate
-      ? `${item.deadlineLabel} (${item.deadlineDate})`
+      ? `${item.deadlineLabel} (${formatDisplayDate(item.deadlineDate)})`
       : item.deadlineLabel;
   }
   return taxSeason
@@ -680,7 +681,7 @@ export async function renderNextStepsPdf(
   drawArrivalQr(doc, session, opts);
 
   doc.fontSize(9).fillColor("#555").text(getDisclaimer());
-  doc.text("In Telegram: say “guide” to resend this file · STOP pauses reminders · erase deletes your data.");
+  doc.text("Open /claim to download this file again · Reply STOP to pause texts · Erase in the chat header deletes your data.");
   doc.moveDown(0.6);
   doc
     .fontSize(9)

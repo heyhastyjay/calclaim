@@ -385,7 +385,7 @@ function feedbackWhoLabel(t) {
         : "";
     return `${slug}${point}`;
   }
-  return `User ${t.telegramUserId}`;
+  return `User ${t.userId}`;
 }
 
 function feedbackTreePath(t) {

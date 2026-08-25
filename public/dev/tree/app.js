@@ -199,7 +199,8 @@ function renderPhone() {
     .map((b) => {
       const disabled = !b.action || (b.kind !== "callback" && b.kind !== "geolocation");
       const kindClass = b.kind === "url" ? " is-url" : b.kind === "geolocation" ? " is-geo" : "";
-      return `<button type="button" class="phone-btn${kindClass}" ${disabled ? "disabled" : ""} data-kind="${escapeHtml(b.kind || "")}" data-action="${escapeHtml(b.action || "")}">${escapeHtml(b.label)}</button>`;
+      const doneClass = typeof b.action === "string" && b.action.endsWith(":done") ? " is-done" : "";
+      return `<button type="button" class="phone-btn${kindClass}${doneClass}" ${disabled ? "disabled" : ""} data-kind="${escapeHtml(b.kind || "")}" data-action="${escapeHtml(b.action || "")}">${escapeHtml(b.label)}</button>`;
     })
     .join("");
   el("phone-buttons").querySelectorAll("[data-action]").forEach((btn) => {
